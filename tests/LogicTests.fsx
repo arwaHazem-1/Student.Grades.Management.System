@@ -29,5 +29,12 @@ check "next id" (Database.nextId db = 4 && Database.nextId [] = 1)
 check "sample has 10 students" (Database.sample.Length = 10)
 check "original list unchanged (immutability)" (db.Length = 3)
 
+printfn "Individual student averages"
+check "student average" (Statistics.average a = Some 85.0 && Statistics.average b = Some 45.0)
+check "no grades -> no average" (Statistics.average c = None)
+check "letter grades"
+    ([ 100.0; 90.0; 89.9; 80.0; 79.9; 70.0; 69.9; 60.0; 59.9; 0.0 ]
+     |> List.map Rules.letter = [ "A"; "A"; "B"; "B"; "C"; "C"; "D"; "D"; "F"; "F" ])
+
 printfn "%s" (if failures = 0 then "\nAll checks passed." else sprintf "\n%d check(s) FAILED." failures)
 exit failures

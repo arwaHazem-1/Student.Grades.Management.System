@@ -9,6 +9,41 @@ module StudentGrades.Statistics
 
 open StudentGrades.Domain
 
+/// An empty list has no mean. A recorded zero still counts.
+let mean (scores: float list) =
+    match scores with
+    | [] -> None
+    | _ -> Some (List.average scores)
+
+let average (student: Student) =
+    student.Grades |> List.map (fun grade -> grade.Score) |> mean
+
+let bestGrade (student: Student) =
+    match student.Grades with
+    | [] -> None
+    | grades -> Some (List.maxBy (fun grade -> grade.Score) grades)
+
+let worstGrade (student: Student) =
+    match student.Grades with
+    | [] -> None
+    | grades -> Some (List.minBy (fun grade -> grade.Score) grades)
+
+type StudentSummary =
+    { Student: Student
+      Average: float
+      Letter: string }
+
+/// Only students with grades participate in the ranking.
+let ranking students =
+    students
+    |> List.choose (fun student ->
+        average student
+        |> Option.map (fun score ->
+            { Student = student
+              Average = score
+              Letter = Rules.letter score }))
+    |> List.sortByDescending (fun summary -> summary.Average)
+
 /// A single grade paired with the student who earned it.
 type GradeEntry =
     { StudentId: int
