@@ -180,9 +180,7 @@ type MainWindow() as this =
         this.Content <-
             Component(fun ctx ->
                 let model = ctx.useState initial
-                // MVU loop: every event goes through the pure State.update function.
-                let dispatch msg = model.Set(State.update msg model.Current)
-                Shell.view model.Current dispatch)
+                placeholderView model.Current)
 
 type App() =
     inherit Application()
