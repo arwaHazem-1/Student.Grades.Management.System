@@ -1,12 +1,12 @@
-/// The student "database": an immutable Student list and pure functions over it.
-/// Nothing here mutates the list.
+/// The student "database": pure functions over an immutable Student list.
+/// Every change returns a NEW list (or an error) – nothing is mutated.
 module StudentGrades.Database
 
+open System
 open StudentGrades.Domain
 
 type Db = Student list
 
-/// Finds a student by ID: Some student, or None if there is no such ID.
 let tryFind (id: int) (db: Db) = db |> List.tryFind (fun s -> s.Id = id)
 
 let exists (id: int) (db: Db) = db |> List.exists (fun s -> s.Id = id)
@@ -16,6 +16,41 @@ let nextId (db: Db) =
     match db with
     | [] -> 1
     | _ -> (db |> List.map (fun s -> s.Id) |> List.max) + 1
+
+/// Checks a student record and returns all problems found.
+let validate (student: Student) : string list =
+    [ if student.Id <= 0 then
+          "ID must be a positive whole number."
+      if String.IsNullOrWhiteSpace student.Name then
+          "Name is required."
+      for g in student.Grades do
+          if String.IsNullOrWhiteSpace g.Subject then
+              "Every grade needs a subject name."
+          if Double.IsNaN g.Score || g.Score < Rules.MinScore || g.Score > Rules.MaxScore then
+              sprintf "Score for '%s' must be between %g and %g." g.Subject Rules.MinScore Rules.MaxScore
+      let duplicates =
+          student.Grades
+          |> List.countBy (fun g -> g.Subject.Trim().ToLowerInvariant())
+          |> List.filter (fun (s, n) -> n > 1 && s <> "")
+      for (s, _) in duplicates do
+          sprintf "Subject '%s' is listed more than once." s ]
+
+let private normalize (student: Student) =
+    { student with
+        Name = student.Name.Trim()
+        Department = student.Department.Trim()
+        ClassName = student.ClassName.Trim()
+        Semester = student.Semester.Trim()
+        Grades = student.Grades |> List.map (fun g -> { g with Subject = g.Subject.Trim() }) }
+
+/// Adds a new student. Fails if the record is invalid or the ID is taken.
+let add (student: Student) (db: Db) : Result<Db, string list> =
+    let student = normalize student
+
+    match validate student with
+    | [] when exists student.Id db -> Error [ sprintf "A student with ID %d already exists." student.Id ]
+    | [] -> Ok(db @ [ student ])
+    | errors -> Error errors
 
 /// Sample data used the first time the application runs.
 let sample: Db =
