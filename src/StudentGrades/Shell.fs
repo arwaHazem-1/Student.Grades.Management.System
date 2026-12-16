@@ -148,7 +148,7 @@ let view (model: Model) (dispatch: Msg -> unit) : IView =
     let pageContent : IView =
         match model.Page with
         | Dashboard -> placeholderPage "Dashboard" // TODO (Seif): DashboardView.view model dispatch
-        | Students -> placeholderPage "Students"   // TODO (Ibrahim): StudentsView.view model dispatch
+        | Students -> StudentsView.view model dispatch
         | Reports -> placeholderPage "Reports"     // TODO (Seif): ReportsView.view model dispatch
 
     DockPanel.create

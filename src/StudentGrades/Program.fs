@@ -180,7 +180,8 @@ type MainWindow() as this =
         this.Content <-
             Component(fun ctx ->
                 let model = ctx.useState initial
-                placeholderView model.Current)
+                let dispatch msg = model.Set(State.update msg model.Current)
+                ScrollViewer.create [ ScrollViewer.content (StudentsView.view model.Current dispatch) ])
 
 type App() =
     inherit Application()

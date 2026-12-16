@@ -10,3 +10,16 @@ type Student =
     { Id: int
       Name: string
       Grades: Grade list }
+
+module Rules =
+    let PassMark = 60.0
+    let letters = [ "A"; "B"; "C"; "D"; "F" ]
+
+    let isPass score = score >= PassMark
+
+    let letter score =
+        if score >= 90.0 then "A"
+        elif score >= 80.0 then "B"
+        elif score >= 70.0 then "C"
+        elif isPass score then "D"
+        else "F"
