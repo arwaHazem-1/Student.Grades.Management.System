@@ -153,3 +153,154 @@ let view model dispatch : IView =
                           | Some student -> details model student
                           | None -> UI.card 20.0 (TextBlock.create [ TextBlock.text "No student selected." ])
                       ) ] ] ]
+// ---------------------------------------------------------------------------
+// Add / edit form (Admin only)
+// --------------------------------------------------------------------------
+
+
+let private editorView (students: Student list) (ed: Editor) dispatch : IView =
+    let adding = ed.Mode = Adding
+
+    /// A text field for one grouping, with quick-pick chips of the groups that already exist.
+    let groupField (by: GroupBy) (value: string) (hint: string) : IView =
+        let existing =
+            Group.values by students
+            |> List.filter (fun v -> v <> Group.Unassigned && v <> value.Trim())
+            |> List.truncate 4
+
+        StackPanel.create
+            [ StackPanel.spacing 4.0
+              StackPanel.children
+                  [ TextBlock.create
+                        [ TextBlock.text (Group.name by)
+                          TextBlock.fontSize 13.0
+                          TextBlock.fontWeight FontWeight.SemiBold
+                          TextBlock.foreground Palette.text ]
+                    TextBox.create
+                        [ TextBox.text value
+                          TextBox.watermark hint
+                          TextBox.onTextChanged ((fun t -> dispatch (SetEditorGroup(by, t))), SubPatchOptions.Always) ]
+                    WrapPanel.create
+                        [ WrapPanel.children
+                              [ for v in existing ->
+                                    button [ "chip" ] v (fun () -> dispatch (SetEditorGroup(by, v))) ] ] ] ]
+
+    let fieldLabel (s: string) =
+        TextBlock.create
+            [ TextBlock.text s
+              TextBlock.fontSize 13.0
+              TextBlock.fontWeight FontWeight.SemiBold
+              TextBlock.foreground Palette.text
+              TextBlock.margin (0.0, 0.0, 0.0, 6.0) ]
+
+    StackPanel.create
+        [ StackPanel.spacing 14.0
+          StackPanel.children
+              [ StackPanel.create
+                    [ StackPanel.spacing 2.0
+                      StackPanel.children
+                          [ text 20.0 FontWeight.Bold Palette.text (if adding then "Add new student" else "Edit student")
+                            label (if adding then "Fill in the details and the grades (0 – 100)." else "Update the name, groups or grades.") ] ]
+                Grid.create
+                    [ Grid.columnDefinitions "90,12,*"
+                      Grid.children
+                          [ StackPanel.create
+                                [ Grid.column 0
+                                  StackPanel.children
+                                      [ fieldLabel "ID"
+                                        TextBox.create
+                                            [ TextBox.text ed.IdText
+                                              TextBox.isEnabled adding
+                                              TextBox.onTextChanged ((fun t -> dispatch (SetEditorId t)), SubPatchOptions.Always) ] ] ]
+                            StackPanel.create
+                                [ Grid.column 2
+                                  StackPanel.children
+                                      [ fieldLabel "Full name"
+                                        TextBox.create
+                                            [ TextBox.text ed.Name
+                                              TextBox.watermark "e.g. Sara Mohamed"
+                                              TextBox.onTextChanged ((fun t -> dispatch (SetEditorName t)), SubPatchOptions.Always) ] ] ] ] ]
+                groupField ByDepartment ed.Department "e.g. Computer Science"
+                Grid.create
+                    [ Grid.columnDefinitions "*,12,*"
+                      Grid.children
+                          [ ContentControl.create
+                                [ Grid.column 0
+                                  ContentControl.content (groupField ByClass ed.ClassName "e.g. Section A") ]
+                            ContentControl.create
+                                [ Grid.column 2
+                                  ContentControl.content (groupField BySemester ed.Semester "e.g. Fall 2026") ] ] ]
+                DockPanel.create
+                    [ DockPanel.children
+                          [ Button.create
+                                [ DockPanel.dock Dock.Right
+                                  Button.classes [ "link" ]
+                                  Button.content "+ Add subject"
+                                  Button.onClick ((fun _ -> dispatch AddRow), SubPatchOptions.Always) ]
+                            text 15.0 FontWeight.SemiBold Palette.text "Grades" ] ]
+                (match ed.Rows with
+                 | [] -> empty "No subjects. Click “+ Add subject”."
+                 | rows ->
+                     iv <| StackPanel.create
+                         [ StackPanel.spacing 8.0
+                           StackPanel.children
+                               [ for i, r in List.indexed rows ->
+                                     Grid.create
+                                         [ Grid.columnDefinitions "*,8,90,8,36"
+                                           Grid.children
+                                               [ TextBox.create
+                                                     [ Grid.column 0
+                                                       TextBox.text r.Subject
+                                                       TextBox.watermark "Subject"
+                                                       TextBox.onTextChanged ((fun t -> dispatch (SetRowSubject(i, t))), SubPatchOptions.Always) ]
+                                                 TextBox.create
+                                                     [ Grid.column 2
+                                                       TextBox.text r.Score
+                                                       TextBox.watermark "Score"
+                                                       TextBox.onTextChanged ((fun t -> dispatch (SetRowScore(i, t))), SubPatchOptions.Always) ]
+                                                 Button.create
+                                                     [ Grid.column 4
+                                                       Button.classes [ "icon" ]
+                                                       Button.content "✕"
+                                                       ToolTip.tip "Remove this subject"
+                                                       Button.onClick ((fun _ -> dispatch (RemoveRow i)), SubPatchOptions.Always) ] ] ] ] ])
+                match ed.Errors with
+                | [] -> ()
+                | errors ->
+                    Border.create
+                        [ Border.background Palette.dangerSoft
+                          Border.cornerRadius 10.0
+                          Border.padding 12.0
+                          Border.child (
+                              StackPanel.create
+                                  [ StackPanel.spacing 4.0
+                                    StackPanel.children
+                                        [ for e in errors ->
+                                              TextBlock.create
+                                                  [ TextBlock.text ("• " + e)
+                                                    TextBlock.foreground "#991B1B"
+                                                    TextBlock.textWrapping TextWrapping.Wrap ] ] ]
+                          ) ]
+                StackPanel.create
+                    [ StackPanel.orientation Orientation.Horizontal
+                      StackPanel.spacing 8.0
+                      StackPanel.children
+                          [ button [ "primary" ] (if adding then "Add student" else "Save changes") (fun () -> dispatch SaveEditor)
+                            button [ "ghost" ] "Cancel" (fun () -> dispatch CancelEditor) ] ] ] ]
+
+let view (model: Model) (dispatch: Msg -> unit) : IView =
+    let canEdit = model.Session |> Option.exists (fun s -> Role.canEdit s.Role)
+
+    let right: IView =
+        match model.Editor, model.SelectedId |> Option.bind (fun id -> Database.tryFind id model.Students) with
+        | Some ed, _ when canEdit -> editorView model.Students ed dispatch
+        | _, Some s -> details model canEdit s dispatch
+        | _ -> empty "Select a student to see their grades."
+
+    Grid.create
+        [ Grid.columnDefinitions "*,430"
+          Grid.children
+              [ ContentControl.create [ Grid.column 0; ContentControl.content (listPanel model canEdit dispatch) ]
+                ContentControl.create
+                    [ Grid.column 1
+                      ContentControl.content (card 22.0 (ScrollViewer.create [ ScrollViewer.content right ])) ] ] ]
